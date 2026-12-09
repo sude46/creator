@@ -1,9 +1,9 @@
 package com.creator.identity.web;
 
+import com.creator.common.web.DeviceSessionAttributes;
 import com.creator.identity.application.DeviceSessionService;
 import com.creator.identity.domain.Actor;
 import com.creator.identity.domain.DeviceSession;
-import com.creator.identity.infrastructure.security.HttpDeviceSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,16 +14,14 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/me/sessions")
 public class DeviceSessionController {
     private final DeviceSessionService sessions;
-    private final HttpDeviceSessions devices;
 
-    public DeviceSessionController(DeviceSessionService sessions, HttpDeviceSessions devices) {
+    public DeviceSessionController(DeviceSessionService sessions) {
         this.sessions = sessions;
-        this.devices = devices;
     }
 
     @GetMapping
     public SessionListView list(@RequestAttribute("currentActor") Actor actor, HttpServletRequest request) {
-        String current = devices.currentId(request);
+        String current = DeviceSessionAttributes.currentId(request);
         return new SessionListView(sessions.list(actor.id()).stream()
                 .map(session -> SessionView.from(session, session.id().equals(current))).toList());
     }
@@ -37,7 +35,7 @@ public class DeviceSessionController {
     @DeleteMapping("/others")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revokeOthers(@RequestAttribute("currentActor") Actor actor, HttpServletRequest request) {
-        sessions.revokeOthers(actor.id(), devices.currentId(request));
+        sessions.revokeOthers(actor.id(), DeviceSessionAttributes.currentId(request));
     }
 
     @DeleteMapping("/all")
