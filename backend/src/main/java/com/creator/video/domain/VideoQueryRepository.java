@@ -20,4 +20,5 @@ public interface VideoQueryRepository {
     long countFollowing(long followerId);
     Optional<MediaTarget> media(long videoId, long actorId, MediaPurpose purpose, MediaKind kind, Long version, Long round);
     List<HlsPlaylist> hls(long videoId);
+    List<SearchSuggestions.VideoSuggestion> suggestVideos(String pattern, int limit);
 }

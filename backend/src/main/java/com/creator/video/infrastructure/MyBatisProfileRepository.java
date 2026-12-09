@@ -2,7 +2,9 @@ package com.creator.video.infrastructure;
 
 import com.creator.video.domain.ProfileAvatar;
 import com.creator.video.domain.ProfileRepository;
+import com.creator.video.domain.SearchSuggestions;
 import com.creator.video.domain.UserProfile;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
@@ -25,4 +27,7 @@ public class MyBatisProfileRepository implements ProfileRepository {
     }
     public void clearAvatar(long userId) { ensure(userId); mapper.clearAvatar(userId); }
     public Optional<ProfileAvatar> avatar(long userId) { return Optional.ofNullable(mapper.avatar(userId)); }
+    public List<SearchSuggestions.AuthorSuggestion> suggestAuthors(String pattern, int limit) {
+        return mapper.suggestAuthors(pattern, limit);
+    }
 }

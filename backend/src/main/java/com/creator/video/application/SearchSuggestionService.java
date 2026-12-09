@@ -2,10 +2,10 @@ package com.creator.video.application;
 
 import com.creator.common.BusinessException;
 import com.creator.common.ErrorCode;
+import com.creator.video.domain.ProfileRepository;
 import com.creator.video.domain.SearchSuggestions;
 import com.creator.video.domain.TagRepository;
-import com.creator.video.infrastructure.ProfileMapper;
-import com.creator.video.infrastructure.VideoQueryMapper;
+import com.creator.video.domain.VideoQueryRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -13,12 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SearchSuggestionService {
-    private final VideoQueryMapper videos;
+    private final VideoQueryRepository videos;
     private final TagRepository tags;
-    private final ProfileMapper profiles;
+    private final ProfileRepository profiles;
 
-    public SearchSuggestionService(VideoQueryMapper videos, TagRepository tags, ProfileMapper profiles) {
-        this.videos = videos; this.tags = tags; this.profiles = profiles;
+    public SearchSuggestionService(VideoQueryRepository videos, TagRepository tags, ProfileRepository profiles) {
+        this.videos = videos;
+        this.tags = tags;
+        this.profiles = profiles;
     }
 
     @Transactional(readOnly = true)
