@@ -77,8 +77,7 @@ public class CommentService {
             if (parentComment == null) {
                 notifications.ifAvailable(service -> service.comment(recipient, actor.username(), videoId));
             } else {
-                notifications.ifAvailable(service -> service.commentReply(recipient, actor.username(), videoId,
-                        parentComment.id(), link));
+                notifications.ifAvailable(service -> service.commentReply(recipient, actor.username(), videoId, link));
             }
         }
         mention(actor, videoId, clean, notified);

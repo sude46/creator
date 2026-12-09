@@ -4,84 +4,106 @@ import com.creator.common.*;
 import com.creator.identity.application.AccountQueryService;
 import com.creator.identity.domain.Actor;
 import com.creator.video.domain.Notification;
+import com.creator.video.domain.NotificationMessage;
 import com.creator.video.domain.NotificationRepository;
+import com.creator.video.domain.NotificationType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class NotificationService {
     private final NotificationRepository notifications;
+    private final NotificationFactory factory;
     private final AccountQueryService accounts;
-    public NotificationService(NotificationRepository notifications, AccountQueryService accounts) {
-        this.notifications = notifications; this.accounts = accounts;
+
+    public NotificationService(NotificationRepository notifications, NotificationFactory factory,
+            AccountQueryService accounts) {
+        this.notifications = notifications;
+        this.factory = factory;
+        this.accounts = accounts;
     }
+
     public void review(long userId, boolean approved, String reason, long videoId) {
-        notifications.add(userId, "REVIEW", approved ? "作品审核通过" : "作品未通过",
-                reason == null ? "" : reason, "/studio/" + videoId);
+        publish(factory.review(userId, approved, reason, videoId));
     }
+
     public void comment(long userId, String author, long videoId) {
-        aggregateComment(userId, "COMMENT:" + videoId + ":root", author,
-                author + " 评论了你的作品", false, "/videos/" + videoId);
+        publishAggregated(factory.comment(userId, author, videoId));
     }
-    public void commentReply(long userId, String author, long videoId, Long parentId, String link) {
-        aggregateComment(userId, "COMMENT:" + videoId + ":reply", author,
-                author + " 回复了你的评论", true, link);
+
+    public void commentReply(long userId, String author, long videoId, String link) {
+        publishAggregated(factory.commentReply(userId, author, videoId, link));
     }
-    private void aggregateComment(long userId, String key, String author, String firstTitle, boolean reply, String link) {
-        var existing = notifications.findAggregate(userId, "COMMENT", key);
-        if (existing != null) {
-            int count = existing.count() + 1;
-            notifications.updateAggregated(existing.id(), count + (reply ? " 条新回复" : " 条新评论"),
-                    "最新来自 " + author, count, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC));
-        } else {
-            notifications.addAggregated(userId, "COMMENT", key, firstTitle, "", link);
-        }
-    }
+
     public void reportResolved(long userId, boolean removed, String reason, String link) {
-        String message = reason == null || reason.isBlank() ? "管理员已处理你的举报。" : reason;
-        notifications.add(userId, "REPORT", removed ? "举报已处理：内容已删除" : "举报已处理：未发现违规", message, link);
+        publish(factory.reportResolved(userId, removed, reason, link));
     }
+
     public void appealResolved(long userId, boolean accepted, String link, String reason) {
-        notifications.add(userId, "APPEAL", accepted ? "申诉已受理" : "申诉已驳回",
-                reason == null ? "" : reason, link);
+        publish(factory.appealResolved(userId, accepted, link, reason));
     }
+
     public void moderation(long userId, long commentId, String reason) {
-        notifications.add(userId, "MODERATION", "评论已被删除",
-                reason == null || reason.isBlank() ? "你可以在站内提交申诉。" : reason,
-                "/comments/" + commentId + "/appeal");
+        publish(factory.moderation(userId, commentId, reason));
     }
+
     public void follow(long userId, String follower) {
-        notifications.add(userId, "FOLLOW", follower + " 关注了你", "", "/authors/" + userId);
+        publish(factory.follow(userId, follower));
     }
+
     public void mention(long userId, String author, long videoId) {
-        notifications.add(userId, "MENTION", author + " 在评论中提到了你", "打开作品查看评论。", "/videos/" + videoId);
+        publish(factory.mention(userId, author, videoId));
     }
+
     @Transactional(readOnly = true)
     public PageResult<Notification> list(Actor actor, boolean unreadOnly, String type, PageRequest page) {
         active(actor);
-        String cleanType = type == null || type.isBlank() ? null : type.trim().toUpperCase();
-        if (cleanType != null && !(cleanType.equals("REVIEW") || cleanType.equals("COMMENT")
-                || cleanType.equals("FOLLOW") || cleanType.equals("REPORT") || cleanType.equals("APPEAL")
-                || cleanType.equals("MODERATION") || cleanType.equals("MENTION"))) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        String cleanType = null;
+        if (type != null && !type.isBlank()) {
+            cleanType = NotificationType.parse(type)
+                    .map(NotificationType::name)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
         }
         return new PageResult<>(notifications.page(actor.id(), unreadOnly, cleanType, page),
                 notifications.count(actor.id(), unreadOnly, cleanType), page.page(), page.size());
     }
+
     public PageResult<Notification> list(Actor actor, PageRequest page) { return list(actor, false, null, page); }
+
     @Transactional(readOnly = true)
     public long unread(Actor actor) { active(actor); return notifications.unread(actor.id()); }
+
     @Transactional(timeout = 5)
     public void markRead(Actor actor, long id) { active(actor); notifications.markRead(actor.id(), id); }
+
     @Transactional(timeout = 5)
     public void markAll(Actor actor) { active(actor); notifications.markAll(actor.id()); }
+
     @Transactional(timeout = 5)
     public void delete(Actor actor, long id) {
         active(actor);
         if (id <= 0 || !notifications.delete(actor.id(), id)) throw new BusinessException(ErrorCode.NOT_FOUND);
     }
+
     @Transactional(timeout = 5)
     public void clearRead(Actor actor) { active(actor); notifications.clearRead(actor.id()); }
+
+    private void publish(NotificationMessage message) {
+        notifications.add(message.userId(), message.type().name(), message.title(), message.body(), message.link());
+    }
+
+    private void publishAggregated(NotificationMessage message) {
+        var existing = notifications.findAggregate(message.userId(), message.type().name(), message.aggregateKey());
+        if (existing != null) {
+            int count = existing.count() + 1;
+            notifications.updateAggregated(existing.id(), count + message.aggregateLabel(),
+                    message.aggregateLatest(), count, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC));
+        } else {
+            notifications.addAggregated(message.userId(), message.type().name(), message.aggregateKey(),
+                    message.title(), message.body(), message.link());
+        }
+    }
+
     private void active(Actor actor) {
         if (actor == null) throw new BusinessException(ErrorCode.UNAUTHENTICATED);
         if (!accounts.current(actor.username()).equals(actor)) throw new BusinessException(ErrorCode.SESSION_INVALID);
