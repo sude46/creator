@@ -17,7 +17,10 @@ public class ModerationTargets {
     public ModerationTargets(List<ModerationTarget> targets) {
         var byType = new LinkedHashMap<String, ModerationTarget>();
         for (var target : targets) {
-            byType.put(target.type().toUpperCase(Locale.ROOT), target);
+            String type = target.type().toUpperCase(Locale.ROOT);
+            if (byType.putIfAbsent(type, target) != null) {
+                throw new IllegalStateException("Duplicate moderation target type: " + type);
+            }
         }
         this.targets = Map.copyOf(byType);
     }

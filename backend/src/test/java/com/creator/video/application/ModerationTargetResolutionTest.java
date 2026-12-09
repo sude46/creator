@@ -7,6 +7,7 @@ import com.creator.identity.application.AccountQueryService;
 import com.creator.identity.domain.Actor;
 import com.creator.identity.domain.AdminScope;
 import com.creator.identity.domain.Role;
+import com.creator.video.application.moderation.ModerationTarget;
 import com.creator.video.application.moderation.ModerationTargets;
 import com.creator.video.domain.AppealRepository;
 import com.creator.video.domain.ContentAppeal;
@@ -49,8 +50,43 @@ class ModerationTargetResolutionTest {
         assertFalse(repository.resolved);
     }
 
+    @Test
+    void duplicateTargetTypesFailFast() {
+        assertThrows(IllegalStateException.class,
+                () -> new ModerationTargets(List.of(new StubTarget("VIDEO"), new StubTarget("video"))));
+    }
+
     private ErrorCode failure(org.junit.jupiter.api.function.Executable operation) {
         return assertThrows(BusinessException.class, operation).getCode();
+    }
+
+    private static final class StubTarget implements ModerationTarget {
+        private final String type;
+
+        private StubTarget(String type) {
+            this.type = type;
+        }
+
+        @Override
+        public String type() { return type; }
+
+        @Override
+        public void requireReportable(long targetId) { }
+
+        @Override
+        public void requireAppealable(Actor actor, long targetId) { }
+
+        @Override
+        public void remove(Actor actor, long targetId, String reason) { }
+
+        @Override
+        public void restore(Actor actor, long targetId, String reason) { }
+
+        @Override
+        public String reportNotificationLink(long targetId) { return null; }
+
+        @Override
+        public String appealLink(long targetId) { return null; }
     }
 
     private static final class ReportRepositoryStub implements ReportRepository {
