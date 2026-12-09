@@ -1,5 +1,34 @@
 # 部署资产与本轮验证
 
+## 2026-12-09 真实依赖与 Docker 冒烟
+
+新增 `deploy/compose.test.yml` 和 `deploy/test-deps.sh`，用 Docker 启动隔离的 MySQL 8.4.3、RabbitMQ 4.0.5 和 MinIO，再执行真实依赖测试。脚本退出时删除容器和卷，测试凭据只用于本地/CI。
+
+实测：
+
+```text
+deploy/test-deps.sh
+269 tests, 0 failures, 0 errors, 1 skipped
+```
+
+跳过的是需要腾讯 COS 凭据的 `CosStorageIntegrationTest`；RabbitMQ、FFmpeg、MinIO 测试均实际执行。
+
+Docker 镜像构建：
+
+```text
+docker build -t creator-backend:smoke backend   -> success
+docker build -t creator-frontend:smoke frontend -> success
+```
+
+容器冒烟：
+
+- API 容器连接 MySQL 8.4.3、RabbitMQ、MinIO，`GET /api/auth/csrf` 返回 200。
+- Worker 容器以 `worker` profile 启动，连接 RabbitMQ 和 MinIO，执行 Flyway V37，未开放 Web 端口。
+- MySQL 8.4.3 实际执行 V37 迁移和清理测试：`CleanupMaintenanceIntegrationTest` 2 项通过。
+- 测试结束后已清理 smoke 容器、网络和测试卷。
+
+边界：测试套件仍使用 H2；没有用真实 MySQL 跑全量 269 项。COS、浏览器 E2E、生产容量和 TLS 仍未验证。
+
 ## 新增资产
 
 - `backend/Dockerfile`：Maven 多阶段构建，运行阶段 JDK 21 JRE、非 root 用户 `10001`、包含 FFmpeg/FFprobe。

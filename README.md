@@ -212,9 +212,21 @@ npm run build
 当前基线：
 
 ```text
-H2：255 项，0 失败/错误，12 项真实依赖测试跳过
-真实依赖：MySQL 8.4.3、RabbitMQ 4.0.5、FFmpeg、MinIO、COS
-255 项，0 跳过，0 失败
+H2：269 项，0 失败/错误，12 项真实依赖测试跳过
+真实依赖（RabbitMQ 4.0.5、FFmpeg、MinIO，2026-12-09）：
+269 项，0 失败/错误，1 项 COS 用例跳过
+```
+
+真实依赖冒烟使用 Docker 启动隔离的 RabbitMQ、MinIO 和 MySQL：
+
+```bash
+./deploy/test-deps.sh
+```
+
+脚本默认执行 `mvn -q -f backend/pom.xml test`，退出时删除测试容器和卷。也可以传入命令，例如只跑媒体测试：
+
+```bash
+./deploy/test-deps.sh mvn -q -f backend/pom.xml -Dtest=MediaProcessTest test
 ```
 
 真实依赖测试使用独立测试数据库和临时账号，不连接演示业务数据。测试覆盖权限、CSRF、上传补偿、处理租约、审核并发、HLS、字幕、设备会话、对象存储签名和媒体处理。
