@@ -4,6 +4,8 @@ import com.creator.audit.application.AuditLog;
 import com.creator.common.*;
 import com.creator.identity.application.AccountQueryService;
 import com.creator.identity.domain.Actor;
+import com.creator.video.application.moderation.ModerationTarget;
+import com.creator.video.application.moderation.ModerationTargets;
 import com.creator.video.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,49 +13,42 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AppealService {
     private final AppealRepository appeals;
-    private final CreatorVideoRepository videos;
-    private final PublicationService publications;
+    private final ModerationTargets targets;
     private final AccountQueryService accounts;
     private final AuditLog audit;
     private final NotificationService notifications;
-    private final CommentRepository comments;
 
-    public AppealService(AppealRepository appeals, CreatorVideoRepository videos, PublicationService publications,
-            AccountQueryService accounts, AuditLog audit, NotificationService notifications, CommentRepository comments) {
-        this.appeals = appeals; this.videos = videos; this.publications = publications;
-        this.accounts = accounts; this.audit = audit; this.notifications = notifications; this.comments = comments;
+    public AppealService(AppealRepository appeals, ModerationTargets targets, AccountQueryService accounts,
+            AuditLog audit, NotificationService notifications) {
+        this.appeals = appeals;
+        this.targets = targets;
+        this.accounts = accounts;
+        this.audit = audit;
+        this.notifications = notifications;
     }
 
     @Transactional(timeout = 5)
     public ContentAppeal create(Actor actor, String targetType, long targetId, String reason) {
         active(actor);
-        String type = targetType == null ? "" : targetType.trim().toUpperCase();
         String clean = cleanReason(reason);
-        if (!(type.equals("VIDEO") || type.equals("COMMENT")) || targetId <= 0) {
-            throw new BusinessException(ErrorCode.INVALID_APPEAL);
-        }
-        if (type.equals("VIDEO")) {
-            var video = videos.findOwned(actor.id(), targetId, false).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-            if (!video.moderationBlocked()) throw new BusinessException(ErrorCode.INVALID_APPEAL);
-        } else {
-            var comment = comments.findAny(targetId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-            if (comment.userId() != actor.id() || !comment.status().equals("DELETED")) {
-                throw new BusinessException(ErrorCode.INVALID_APPEAL);
-            }
-        }
-        if (appeals.openExists(actor.id(), type, targetId)) throw new BusinessException(ErrorCode.APPEAL_ALREADY_OPEN);
-        appeals.add(actor.id(), type, targetId, clean);
-        audit.record(actor, "APPEAL_CREATED", type, targetId, clean);
-        return appeals.page(actor.id(), type, targetId, null, new PageRequest(1, 1)).getFirst();
+        var target = targets.find(targetType)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_APPEAL));
+        if (targetId <= 0) throw new BusinessException(ErrorCode.INVALID_APPEAL);
+        target.requireAppealable(actor, targetId);
+        if (appeals.openExists(actor.id(), target.type(), targetId)) throw new BusinessException(ErrorCode.APPEAL_ALREADY_OPEN);
+        appeals.add(actor.id(), target.type(), targetId, clean);
+        audit.record(actor, "APPEAL_CREATED", target.type(), targetId, clean);
+        return appeals.page(actor.id(), target.type(), targetId, null, new PageRequest(1, 1)).getFirst();
     }
 
     @Transactional(readOnly = true)
     public PageResult<ContentAppeal> mine(Actor actor, String targetType, Long targetId, PageRequest page) {
         active(actor);
-        String type = targetType == null || targetType.isBlank() ? null : targetType.trim().toUpperCase();
-        if (type != null && !(type.equals("VIDEO") || type.equals("COMMENT"))) {
+        var target = targets.find(targetType);
+        if (targetType != null && !targetType.isBlank() && target.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
+        String type = target.map(ModerationTarget::type).orElse(null);
         return new PageResult<>(appeals.page(actor.id(), type, targetId, null, page),
                 appeals.count(actor.id(), type, targetId, null), page.page(), page.size());
     }
@@ -80,31 +75,17 @@ public class AppealService {
         String cleanReason = cleanReason(reason);
         var appeal = appeals.lock(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!appeal.status().equals("OPEN")) throw new BusinessException(ErrorCode.STALE_WRITE);
+        var target = targets.find(appeal.targetType())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
         if (cleanAction.equals("ACCEPT")) {
-            if (appeal.targetType().equals("VIDEO")) {
-                var video = videos.findAny(appeal.targetId(), false)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-                if (!video.moderationBlocked()) throw new BusinessException(ErrorCode.PUBLICATION_STATE_CONFLICT);
-                publications.unblock(actor, video.id(), video.version(), new ModerationReason("申诉受理：" + cleanReason));
-            } else {
-                var comment = comments.findAny(appeal.targetId())
-                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-                if (!comment.status().equals("DELETED")) throw new BusinessException(ErrorCode.PUBLICATION_STATE_CONFLICT);
-                if (comment.parentId() != null) {
-                    var parent = comments.findAny(comment.parentId()).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-                    if (!parent.status().equals("ACTIVE")) throw new BusinessException(ErrorCode.PUBLICATION_STATE_CONFLICT);
-                }
-                if (!comments.restore(comment.id())) throw new BusinessException(ErrorCode.PUBLICATION_STATE_CONFLICT);
-            }
+            target.restore(actor, appeal.targetId(), cleanReason);
         }
         boolean accepted = cleanAction.equals("ACCEPT");
         if (!appeals.resolve(id, actor.id(), accepted ? "ACCEPTED" : "REJECTED", cleanReason)) {
             throw new BusinessException(ErrorCode.STALE_WRITE);
         }
         audit.record(actor, "APPEAL_" + cleanAction, appeal.targetType(), appeal.targetId(), cleanReason);
-        String link = appeal.targetType().equals("VIDEO") ? "/studio/" + appeal.targetId()
-                : "/comments/" + appeal.targetId() + "/appeal";
-        notifications.appealResolved(appeal.appellantId(), accepted, link, cleanReason);
+        notifications.appealResolved(appeal.appellantId(), accepted, target.appealLink(appeal.targetId()), cleanReason);
     }
 
     private String cleanReason(String reason) {

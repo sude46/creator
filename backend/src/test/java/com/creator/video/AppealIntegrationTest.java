@@ -24,6 +24,8 @@ class AppealIntegrationTest {
     @Autowired PublicationService publications;
     @Autowired AppealService appeals;
     @Autowired ReportService reports;
+    @Autowired CommentService comments;
+    @Autowired CommentRepository commentRepository;
     @Autowired NotificationService notifications;
     @Autowired CreatorVideoRepository videos;
     @Autowired CategoryService categories;
@@ -106,6 +108,23 @@ class AppealIntegrationTest {
         assertEquals(1, appeals.adminList(admin, "REJECTED", new PageRequest(1, 20)).total());
         assertEquals("OPEN", appeals.create(author, "VIDEO", video, "再次申诉").status());
         assertEquals("申诉已驳回", notifications.list(author, false, "APPEAL", new PageRequest(1, 20)).items().getFirst().title());
+    }
+
+    @Test
+    void deletedOwnCommentCanBeAppealedAndRestored() {
+        long video = published("评论申诉");
+        var comment = comments.add(other, video, "被删除的评论");
+        comments.delete(admin, comment.id(), "测试删除");
+
+        var appeal = appeals.create(other, "COMMENT", comment.id(), "评论没有违规");
+        assertEquals("OPEN", appeal.status());
+        assertEquals(ErrorCode.INVALID_APPEAL, failure(() -> appeals.create(author, "COMMENT", comment.id(), "不是我的评论")));
+
+        appeals.resolve(admin, appeal.id(), "ACCEPT", "恢复评论");
+        assertEquals("ACTIVE", commentRepository.findAny(comment.id()).orElseThrow().status());
+        var notice = notifications.list(other, false, "APPEAL", new PageRequest(1, 20));
+        assertEquals("申诉已受理", notice.items().getFirst().title());
+        assertEquals("/comments/" + comment.id() + "/appeal", notice.items().getFirst().link());
     }
 
     @Test

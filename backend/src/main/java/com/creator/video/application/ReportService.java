@@ -3,7 +3,7 @@ package com.creator.video.application;
 import com.creator.common.*;
 import com.creator.identity.application.AccountQueryService;
 import com.creator.identity.domain.Actor;
-import com.creator.identity.domain.Role;
+import com.creator.video.application.moderation.ModerationTargets;
 import com.creator.video.domain.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -12,31 +12,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReportService {
     private final ReportRepository reports;
-    private final VideoQueryRepository videos;
-    private final CommentRepository comments;
-    private final CreatorVideoRepository creatorVideos;
-    private final VideoDeletionService deletions;
-    private final CommentService commentService;
+    private final ModerationTargets targets;
     private final AccountQueryService accounts;
     private final ObjectProvider<NotificationService> notifications;
-    public ReportService(ReportRepository reports, VideoQueryRepository videos, CommentRepository comments,
-            CreatorVideoRepository creatorVideos, VideoDeletionService deletions, CommentService commentService,
-            AccountQueryService accounts, ObjectProvider<NotificationService> notifications) {
-        this.reports = reports; this.videos = videos; this.comments = comments;
-        this.creatorVideos = creatorVideos; this.deletions = deletions; this.commentService = commentService;
-        this.accounts = accounts; this.notifications = notifications;
+    public ReportService(ReportRepository reports, ModerationTargets targets, AccountQueryService accounts,
+            ObjectProvider<NotificationService> notifications) {
+        this.reports = reports;
+        this.targets = targets;
+        this.accounts = accounts;
+        this.notifications = notifications;
     }
     @Transactional(timeout = 5)
     public void report(Actor actor, String targetType, long targetId, String reason) {
         active(actor);
-        String type = targetType == null ? "" : targetType.trim().toUpperCase();
+        var target = targets.find(targetType).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
         String clean = reason == null ? "" : reason.trim();
-        if (!(type.equals("VIDEO") || type.equals("COMMENT")) || clean.isEmpty() || clean.length() > 500) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
-        }
-        if (type.equals("VIDEO")) videos.findPublic(targetId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        else comments.find(targetId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        reports.add(actor.id(), type, targetId, clean);
+        if (clean.isEmpty() || clean.length() > 500) throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        target.requireReportable(targetId);
+        reports.add(actor.id(), target.type(), targetId, clean);
     }
     @Transactional(readOnly = true)
     public PageResult<ContentReport> list(Actor actor, String status, PageRequest page) {
@@ -54,14 +47,11 @@ public class ReportService {
         if (!(cleanAction.equals("DISMISS") || cleanAction.equals("REMOVE"))) throw new BusinessException(ErrorCode.INVALID_REQUEST);
         var report = reports.lock(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (!report.status().equals("OPEN")) throw new BusinessException(ErrorCode.STALE_WRITE);
-        String notificationLink = report.targetType().equals("VIDEO") ? "/videos/" + report.targetId()
-                : comments.find(report.targetId()).map(comment -> "/videos/" + comment.videoId()).orElse(null);
+        var target = targets.find(report.targetType())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
+        String notificationLink = target.reportNotificationLink(report.targetId());
         if (cleanAction.equals("REMOVE")) {
-            if (report.targetType().equals("COMMENT")) commentService.delete(actor, report.targetId(), reason);
-            else {
-                var video = creatorVideos.findAny(report.targetId(), false).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-                deletions.deleteByAdmin(actor, video.id(), video.version(), new ModerationReason(reason == null ? "举报处理" : reason));
-            }
+            target.remove(actor, report.targetId(), reason);
         }
         boolean removed = cleanAction.equals("REMOVE");
         if (!reports.resolve(id, actor.id(), removed ? "REMOVED" : "DISMISSED", reason)) {
