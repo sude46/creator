@@ -236,6 +236,7 @@ H2：255 项，0 失败/错误，12 项真实依赖测试跳过
 - [媒体 Worker](docs/processing-worker-setup.md)
 - [任务可靠投递](docs/processing-dispatch-setup.md)
 - [安全与性能复查](docs/security-performance-review.md)
+- [设计模式与重构记录](docs/design-patterns.md)
 - [浏览器端到端验收](docs/browser-e2e.md)
 - [部署与验证](docs/deployment-and-verification.md)
 - [前端视觉方向](docs/frontend-visual-direction.md)

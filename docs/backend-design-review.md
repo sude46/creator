@@ -156,6 +156,8 @@ com.creator
 
 设计模式的验收依据是职责与依赖是否改善，不是类名里是否出现 Strategy、Factory。
 
+当前可指认的模式、两次重构的前后对比和测试证据见 [设计模式与重构记录](design-patterns.md)。其中适配器、责任链、策略、工厂和建造者分别落到具体类；Spring `@Bean`、`MediaProcessor` default 方法和 MinIO/COS 配置切换不重复计数。
+
 ## 4 用例契约与代码责任
 
 以下为方法契约草案，参数必须转换成类型明确的命令，不能使用 Map 传任意属性。
