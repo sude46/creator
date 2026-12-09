@@ -46,4 +46,11 @@ public interface NotificationMapper {
     int markRead(@Param("userId") long userId, @Param("id") long id);
     @Update("UPDATE notification SET read_at=CURRENT_TIMESTAMP(6) WHERE user_id=#{userId} AND read_at IS NULL")
     void markAll(long userId);
+
+    @Select("SELECT id FROM notification WHERE created_at < #{cutoff} ORDER BY id LIMIT #{limit}")
+    List<Long> staleIds(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+
+    @Delete("<script>DELETE FROM notification WHERE id IN "
+            + "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    int deleteByIds(@Param("ids") List<Long> ids);
 }

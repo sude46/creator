@@ -92,6 +92,14 @@ creator:
     region: ${STORAGE_REGION:us-east-1}
     operation-seconds: ${STORAGE_OPERATION_SECONDS:60}
     incomplete-upload-cleanup: ${STORAGE_INCOMPLETE_UPLOAD_CLEANUP:MINIO_DEFAULT}
+  notification:
+    retention-days: ${NOTIFICATION_RETENTION_DAYS:90}
+    cleanup-limit: ${NOTIFICATION_CLEANUP_LIMIT:500}
+    cleanup-interval-ms: ${NOTIFICATION_CLEANUP_INTERVAL_MS:3600000}
+  session:
+    retention-days: ${SESSION_RETENTION_DAYS:7}
+    cleanup-limit: ${SESSION_CLEANUP_LIMIT:500}
+    cleanup-interval-ms: ${SESSION_CLEANUP_INTERVAL_MS:3600000}
   security:
     auth-work:
       max-concurrent: ${AUTH_WORK_MAX_CONCURRENT:2}

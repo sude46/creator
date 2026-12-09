@@ -13,4 +13,5 @@ public interface DeviceSessionRepository {
     int revokeOthers(long userId, String exceptId, LocalDateTime now);
     int revokeAll(long userId, LocalDateTime now);
     void delete(String id);
+    int deleteStale(LocalDateTime now, LocalDateTime revokedBefore, int limit);
 }

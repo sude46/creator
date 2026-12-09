@@ -15,4 +15,5 @@ public interface NotificationRepository {
     long unread(long userId);
     boolean markRead(long userId, long id);
     void markAll(long userId);
+    int deleteOlderThan(java.time.LocalDateTime cutoff, int limit);
 }

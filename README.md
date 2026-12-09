@@ -162,6 +162,17 @@ docker compose --env-file .env -f deploy/compose.prod.yml up -d --build
 
 Compose 默认给服务配置 Docker `json-file` 日志轮转：单文件 50 MiB，保留 3 个文件，避免长期运行日志无限增长。
 
+通知和过期设备会话默认每小时做一次有界清理，可用环境变量调整：
+
+```text
+NOTIFICATION_RETENTION_DAYS=90
+NOTIFICATION_CLEANUP_LIMIT=500
+NOTIFICATION_CLEANUP_INTERVAL_MS=3600000
+SESSION_RETENTION_DAYS=7
+SESSION_CLEANUP_LIMIT=500
+SESSION_CLEANUP_INTERVAL_MS=3600000
+```
+
 在线演示（HTTP，仅用于作品集查看）：
 
 ```text

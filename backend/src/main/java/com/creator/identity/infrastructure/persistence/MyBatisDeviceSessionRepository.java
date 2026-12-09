@@ -23,4 +23,8 @@ public class MyBatisDeviceSessionRepository implements DeviceSessionRepository {
     }
     @Override public int revokeAll(long userId, LocalDateTime now) { return mapper.revokeAll(userId, now); }
     @Override public void delete(String id) { mapper.delete(id); }
+    @Override public int deleteStale(LocalDateTime now, LocalDateTime revokedBefore, int limit) {
+        var ids = mapper.staleIds(now, revokedBefore, limit);
+        return ids.isEmpty() ? 0 : mapper.deleteByIds(ids);
+    }
 }

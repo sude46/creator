@@ -232,7 +232,7 @@ cleanType = NotificationType.parse(type)
 
 ```text
 mvn test
-264 tests, 0 failures, 0 errors, 12 skipped
+269 tests, 0 failures, 0 errors, 12 skipped
 ```
 
 重点覆盖：

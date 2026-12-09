@@ -35,4 +35,15 @@ public interface DeviceSessionMapper {
 
     @Delete("DELETE FROM user_session WHERE id = #{id}")
     void delete(String id);
+
+    @Select("SELECT id FROM user_session"
+            + " WHERE (revoked_at IS NOT NULL AND revoked_at < #{revokedBefore})"
+            + " OR (revoked_at IS NULL AND expires_at < #{now})"
+            + " ORDER BY id LIMIT #{limit}")
+    List<String> staleIds(@Param("now") LocalDateTime now, @Param("revokedBefore") LocalDateTime revokedBefore,
+            @Param("limit") int limit);
+
+    @Delete("<script>DELETE FROM user_session WHERE id IN "
+            + "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach></script>")
+    int deleteByIds(@Param("ids") List<String> ids);
 }

@@ -4,6 +4,7 @@ import com.creator.common.PageRequest;
 import com.creator.video.domain.Notification;
 import com.creator.video.domain.NotificationAggregate;
 import com.creator.video.domain.NotificationRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -32,4 +33,8 @@ public class MyBatisNotificationRepository implements NotificationRepository {
     public long unread(long userId) { return mapper.unread(userId); }
     public boolean markRead(long userId, long id) { return mapper.markRead(userId, id) == 1; }
     public void markAll(long userId) { mapper.markAll(userId); }
+    public int deleteOlderThan(LocalDateTime cutoff, int limit) {
+        var ids = mapper.staleIds(cutoff, limit);
+        return ids.isEmpty() ? 0 : mapper.deleteByIds(ids);
+    }
 }
